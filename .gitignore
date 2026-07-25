@@ -1,0 +1,31 @@
+# Security / Environment Variables
+.env
+.env.*
+!.env.example
+
+# Virtual Environment
+env/
+venv/
+ENV/
+
+# Python Cache & Compiled Files
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Vector Database (In case you save FAISS to disk)
+faiss_index/
+*.faiss
+*.pkl
+
+# Streamlit Cache
+.streamlit/
+
+# IDE / Editor Folders
+.vscode/
+.idea/
+
+# OS Generated Files
+.DS_Store
+Thumbs.db
