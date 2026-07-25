@@ -5,6 +5,7 @@ from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_community.vectorstores import FAISS
 from langchain_openai import ChatOpenAI
 from langchain_classic.chains.question_answering import load_qa_chain
+from langchain_core.prompts import PromptTemplate
 import os
 from dotenv import load_dotenv
 
@@ -13,7 +14,7 @@ from dotenv import load_dotenv
 load_dotenv()
 openrouter_api_key = os.getenv("OPENROUTER_API_KEY")
 
-st.set_page_config(page_title="RAG Document Q&A", layout="wide")
+st.set_page_config(page_title="ChatPDF", layout="wide")
 st.title("📚 ChatPDF: AI-Powered Document Q&A System")
 
 @st.cache_resource
@@ -65,7 +66,7 @@ with st.sidebar:
 
 # 4. Main UI - Query & Generation
 st.subheader("Ask questions about your documents")
-user_question = st.text_input("What would you like to know?")
+user_question = st.chat_input("What would you like to know?")
 
 if user_question:
     if not openrouter_api_key:
@@ -73,25 +74,45 @@ if user_question:
     elif "vectorstore" not in st.session_state:
         st.error("Please upload and process your PDFs first.")
     else:
-        with st.spinner("Searching for answers..."):
-            vectorstore = st.session_state.vectorstore
+        # Display user message in chat bubble
+        with st.chat_message("user"):
+            st.write(user_question)
             
-            docs = vectorstore.similarity_search(user_question, k=3)
-            
-            llm = ChatOpenAI(
-                model_name="google/gemma-4-26b-a4b-it:free", 
-                openai_api_base="https://openrouter.ai/api/v1",
-                openai_api_key=openrouter_api_key,
-                temperature=0.3
-            )
-            
-            chain = load_qa_chain(llm, chain_type="stuff")
-            response = chain.run(input_documents=docs, question=user_question)
-            
-            st.markdown("### Answer:")
-            st.write(response)
-            
-            with st.expander("View Source Document Chunks (Context)"):
-                for i, doc in enumerate(docs):
-                    st.markdown(f"**Chunk {i+1}:**")
-                    st.info(doc.page_content)
+        # Display assistant response in chat bubble
+        with st.chat_message("assistant"):
+            with st.spinner("Searching for answers..."):
+                vectorstore = st.session_state.vectorstore
+                docs = vectorstore.similarity_search(user_question, k=3)
+                
+                llm = ChatOpenAI(
+                    model_name="google/gemma-4-26b-a4b-it:free", 
+                    openai_api_base="https://openrouter.ai/api/v1",
+                    openai_api_key=openrouter_api_key,
+                    temperature=0.3
+                )
+                
+                # Create a strict prompt to prevent hallucination
+                prompt_template = """
+                Answer the question as detailed as possible strictly using the provided context. 
+                If the answer is not contained in the context, clearly state "I cannot answer this based on the uploaded document." Do not try to guess or use outside knowledge.
+                
+                Context:
+                {context}
+                
+                Question: 
+                {question}
+                
+                Answer:
+                """
+                prompt = PromptTemplate(template=prompt_template, input_variables=["context", "question"])
+                
+                # Pass the prompt to the chain
+                chain = load_qa_chain(llm, chain_type="stuff", prompt=prompt)
+                response = chain.run(input_documents=docs, question=user_question)
+                
+                st.write(response)
+                
+                with st.expander("View Source Document Chunks (Context)"):
+                    for i, doc in enumerate(docs):
+                        st.markdown(f"**Chunk {i+1}:**")
+                        st.info(doc.page_content)
